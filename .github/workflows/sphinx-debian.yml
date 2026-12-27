@@ -63,6 +63,7 @@ jobs:
           path: |
             debian/dist/sphinx_*.deb
             debian/dist/SHA256SUMS.txt
+          retention-days: 7
 
   vpn-proof:
     # The Phase 1 CI proof bar (TUNNEL-SPEC): a REAL WireGuard
