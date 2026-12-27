@@ -118,3 +118,4 @@ jobs:
             windows/dist/SphinxPortable.zip
             windows/dist/SphinxSetup.exe
             windows/dist/SHA256SUMS.txt
+          retention-days: 7
