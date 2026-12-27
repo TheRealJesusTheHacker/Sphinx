@@ -122,3 +122,4 @@ jobs:
           name: sphinx-android-signed-apk
           path: ${{ env.SPHINX_SIGNED_APK }}
           if-no-files-found: error
+          retention-days: 7
