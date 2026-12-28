@@ -74,7 +74,9 @@ jobs:
     # traffic through the tunnel, plus the VPN+Blocker
     # conformance pair (unlisted resolves / listed sinkholed) in
     # the same run. The job fails if the tunnel carries nothing.
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is now 26.04, where `wg set ... private-key`
+    # gets "Permission denied" on this proof's temp key file, even as root.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
