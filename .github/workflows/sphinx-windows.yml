@@ -19,6 +19,9 @@ permissions:
 jobs:
   test-and-build:
     runs-on: windows-latest
+    # Normally about 4 minutes. Without this, a hang runs to GitHub's
+    # 6-hour limit.
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: windows

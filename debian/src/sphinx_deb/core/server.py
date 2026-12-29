@@ -326,11 +326,18 @@ class DnsFilterServer:
         return list(self.bound_addresses)
 
     def stop(self) -> None:
-        for server in self._servers:
-            try:
-                server.shutdown()
-            except Exception:
-                pass
+        # shutdown() waits for serve_forever() to finish, so on a
+        # listener whose loop never ran it waits forever. start()
+        # calls stop() in exactly that state when a required bind
+        # fails (UDP bound, TCP port already taken): those listeners
+        # are only closed. _threads is filled in _servers order.
+        serving = len(self._threads)
+        for index, server in enumerate(self._servers):
+            if index < serving:
+                try:
+                    server.shutdown()
+                except Exception:
+                    pass
             try:
                 server.server_close()
             except Exception:

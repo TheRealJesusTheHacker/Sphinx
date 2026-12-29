@@ -1,4 +1,5 @@
 """Helpers for building raw DNS packets in tests."""
+import socket
 import struct
 
 
@@ -32,3 +33,20 @@ def build_response_for(query: bytes, answers: int = 1) -> bytes:
         + bytes([93, 184, 216, 34])
     )
     return header + question + answer
+
+
+def free_loopback_port():
+    """A 127.0.0.1 port free for UDP *and* TCP. Asking for a free UDP
+    port alone can return one whose TCP side is taken, which fails
+    any test that then listens on both."""
+    for _ in range(50):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.bind(("127.0.0.1", 0))
+            port = udp.getsockname()[1]
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp:
+                try:
+                    tcp.bind(("127.0.0.1", port))
+                except OSError:
+                    continue
+            return port
+    raise RuntimeError("no loopback port free for both UDP and TCP")
