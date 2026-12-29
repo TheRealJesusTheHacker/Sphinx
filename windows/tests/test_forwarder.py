@@ -8,7 +8,7 @@ import threading
 import pytest
 
 from sphinx_win.core.forwarder import forward_query
-from dnsutil import build_query, build_response_for
+from dnsutil import build_query, build_response_for, free_loopback_port
 
 
 def free_udp_port():
@@ -123,7 +123,7 @@ def test_no_answer_returns_none_after_fallback():
 
 
 def test_truncated_answer_completed_over_tcp():
-    port = free_udp_port()
+    port = free_loopback_port()
     query = build_query("big.example.com")
     full_answer = build_response_for(query)
 

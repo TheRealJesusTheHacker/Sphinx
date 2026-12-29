@@ -8,7 +8,7 @@ import pytest
 
 from sphinx_win.core.blocklist import Allowlist, Blocklist, FilterLists
 from sphinx_win.core.server import DnsFilterServer, FilterEngine
-from dnsutil import build_query, build_response_for
+from dnsutil import build_query, build_response_for, free_loopback_port
 
 
 def _loopback_sendto_permitted() -> bool:
@@ -126,12 +126,6 @@ class TestEngine:
         assert engine.allowed_count == 1
 
 
-def free_port_pair():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 class TestProofHygiene:
     """Windows audit (Phase 1): the server's own liveness proof used
     to be counted and logged as if a user app had asked it."""
@@ -176,7 +170,7 @@ class TestProofHygiene:
             return build_response_for(data)
 
         engine, _ = make_engine(forwarder=slow_forward)
-        port = free_port_pair()
+        port = free_loopback_port()
         server = DnsFilterServer(engine, port=port)
         server.start()
         try:
@@ -186,7 +180,7 @@ class TestProofHygiene:
 
     def test_dispatch_consumes_the_proof_token_once(self):
         engine, _ = make_engine()
-        server = DnsFilterServer(engine, port=free_port_pair())
+        server = DnsFilterServer(engine, port=free_loopback_port())
         server._proof = (0x1234, "example.com")
         response = server._dispatch(build_query("example.com", qid=0x1234))
         assert response is not None
@@ -195,6 +189,39 @@ class TestProofHygiene:
         # The token is spent: the same query again is user traffic.
         server._dispatch(build_query("example.com", qid=0x1234))
         assert engine.allowed_count == 1
+
+
+class TestStartFailure:
+    """A required listener that cannot bind must fail start() with
+    the OSError the app turns into its "port 53" message. It used
+    to hang instead: UDP was already bound, and stop() waited on a
+    serve loop that had never started."""
+
+    def test_taken_tcp_port_raises_instead_of_hanging(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as holder:
+            # Windows lets a SO_REUSEADDR socket share a listening
+            # port unless its owner asked for exclusive use.
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                holder.setsockopt(
+                    socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1
+                )
+            holder.bind(("127.0.0.1", 0))
+            holder.listen(1)
+            server = DnsFilterServer(None, port=holder.getsockname()[1])
+            raised = []
+
+            def start():
+                try:
+                    server.start()
+                except OSError as e:
+                    raised.append(e)
+
+            thread = threading.Thread(target=start, daemon=True)
+            thread.start()
+            thread.join(10)
+            assert not thread.is_alive(), "start() hung"
+            assert raised
+            assert server.bound_addresses == []
 
 
 class TestBoundedConcurrency:
@@ -213,7 +240,7 @@ class TestBoundedConcurrency:
             return build_response_for(data)
 
         engine, _ = make_engine(forwarder=slow_forward)
-        port = free_port_pair()
+        port = free_loopback_port()
         server = DnsFilterServer(engine, port=port)
         server.start()
         try:
@@ -238,7 +265,7 @@ class TestBoundedConcurrency:
 class TestSocketRoundTrip:
     @requires_udp_replies
     def test_udp_round_trip_and_answers_on(self):
-        port = free_port_pair()
+        port = free_loopback_port()
         engine, _ = make_engine()
         server = DnsFilterServer(engine, port=port)
         bound = server.start()

@@ -163,3 +163,36 @@ def test_answers_on_survives_a_slow_upstream():
         assert srv.answers_on("127.0.0.1")  # default timeout
     finally:
         srv.stop()
+
+
+class TestStartFailure:
+    """A required listener that cannot bind must fail start() with
+    the OSError the app turns into its "port 53" message. It used
+    to hang instead: UDP was already bound, and stop() waited on a
+    serve loop that had never started."""
+
+    def test_taken_tcp_port_raises_instead_of_hanging(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as holder:
+            # Windows lets a SO_REUSEADDR socket share a listening
+            # port unless its owner asked for exclusive use.
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                holder.setsockopt(
+                    socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1
+                )
+            holder.bind(("127.0.0.1", 0))
+            holder.listen(1)
+            server = DnsFilterServer(None, port=holder.getsockname()[1])
+            raised = []
+
+            def start():
+                try:
+                    server.start()
+                except OSError as e:
+                    raised.append(e)
+
+            thread = threading.Thread(target=start, daemon=True)
+            thread.start()
+            thread.join(10)
+            assert not thread.is_alive(), "start() hung"
+            assert raised
+            assert server.bound_addresses == []
